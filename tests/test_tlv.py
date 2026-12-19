@@ -61,3 +61,21 @@ class TestBERTLV:
         assert result[0].value == b"\x01\x02"
         assert result[1].tag.data == b"\x5b"
         assert result[1].value == b"\xaa\xbb\xcc"
+
+
+def test_tlv8_object_nested_roundtrip():
+    from entity import ControlPointRequest, KeyType, Operation, ReaderKeyRequest
+
+    request = ControlPointRequest(
+        operation=Operation.ADD,
+        reader_key_request=ReaderKeyRequest(
+            key_type=KeyType.SECP256R1,
+            reader_private_key=b"\x01" * 32,
+            unique_reader_identifier=b"\x02" * 8,
+        ),
+    )
+    unpacked = ControlPointRequest.unpack(request.pack())
+    assert unpacked.operation == Operation.ADD
+    assert isinstance(unpacked.reader_key_request, ReaderKeyRequest)
+    assert unpacked.reader_key_request.key_type == KeyType.SECP256R1
+    assert unpacked.reader_key_request.reader_private_key == b"\x01" * 32

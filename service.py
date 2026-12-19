@@ -179,6 +179,12 @@ class Service:
 
         log.info("Connecting to the NFC reader...")
 
+        # Release the previous port first: a leaked handle makes a re-enumerated
+        # USB serial adapter come back under a new name (ttyUSB0 -> ttyUSB1)
+        try:
+            self.clf.close()
+        except Exception as e:
+            log.warning(f"Could not close previous NFC device: {e}")
         self.clf.device = None
         self.clf.open(self.clf.path)
         if self.clf.device is None:

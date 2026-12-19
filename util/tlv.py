@@ -1,3 +1,4 @@
+import inspect
 from enum import Enum, IntEnum
 from typing import Collection, List, Union, Dict
 
@@ -346,18 +347,23 @@ class TLV8ObjectMeta(type):
             self.default = default
 
     def __new__(cls, name, bases, attrs):
-        _tlv8_fields = dict()
+        fields = []
         for index, (fname, field) in enumerate(attrs.copy().items()):
             if isinstance(field, TLV8Field):
                 attrs[fname] = field.default
-                _tlv8_fields[fname] = TLV8ObjectMeta._TLV8Field(
-                    field.index or index + 1,
-                    type=attrs.get("__annotations__", {}).get(fname, None),
-                    optional=field.optional,
-                    default=field.default,
-                )
+                fields.append((fname, field.index or index + 1, field))
         new_class = super().__new__(cls, name, bases, attrs)
-        new_class._tlv8_fields = _tlv8_fields
+        # Python 3.14 defers annotations, so they are no longer in attrs
+        annotations = inspect.get_annotations(new_class)
+        new_class._tlv8_fields = {
+            fname: TLV8ObjectMeta._TLV8Field(
+                index,
+                type=annotations.get(fname),
+                optional=field.optional,
+                default=field.default,
+            )
+            for fname, index, field in fields
+        }
         return new_class
 
 
