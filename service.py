@@ -21,6 +21,8 @@ from entity import (
     ControlPointRequest,
     ControlPointResponse,
 )
+from nfc.tag import TagCommandError
+
 from homekey import read_homekey, ProtocolError
 from repository import Repository
 from util.bfclf import (
@@ -164,6 +166,10 @@ class Service:
                 self.on_endpoint_authenticated(endpoint)
         except ProtocolError as e:
             log.info(f'Could not authenticate device due to protocol error "{e}"')
+        except TagCommandError as e:
+            # Device moved away or the RF link dropped mid-transaction; the reader is fine
+            log.info(f'Transaction interrupted "{e}". Waiting for next device...')
+            return
 
         # Let device cool down, wait for ISODEP to drop to consider comms finished
         while target.is_present:
@@ -180,11 +186,16 @@ class Service:
         log.info("Connecting to the NFC reader...")
 
         # Release the previous port first: a leaked handle makes a re-enumerated
-        # USB serial adapter come back under a new name (ttyUSB0 -> ttyUSB1)
-        try:
-            self.clf.close()
-        except Exception as e:
-            log.warning(f"Could not close previous NFC device: {e}")
+        # USB serial adapter come back under a new name (ttyUSB0 -> ttyUSB1).
+        # Close only the port: clf.close() talks to the chip first and gives up
+        # before closing the port when the chip does not answer.
+        transport = getattr(getattr(self.clf.device, "chipset", None), "transport", None)
+        port = getattr(transport, "tty", None) or transport
+        if port is not None:
+            try:
+                port.close()
+            except Exception as e:
+                log.warning(f"Could not close previous NFC port: {e}")
         self.clf.device = None
         self.clf.open(self.clf.path)
         if self.clf.device is None:

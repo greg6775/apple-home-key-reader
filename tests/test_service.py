@@ -1,8 +1,10 @@
+from types import SimpleNamespace
+
 from service import Service
 from util.bfclf import BroadcastFrameContactlessFrontend
 
 
-class FakeDevice:
+class FakePort:
     closed = False
 
     def close(self):
@@ -14,15 +16,17 @@ class FakeRepository:
         return b"\x01"
 
 
-def test_run_closes_previous_device_before_reconnect():
+def test_run_closes_previous_port_before_reconnect():
     clf = BroadcastFrameContactlessFrontend(path="tty:USB0:pn532")
-    old, new = FakeDevice(), FakeDevice()
-    clf.device = old
+    port = FakePort()
+    # Shaped like nfcpy's pn53x device -> chipset -> TTY transport -> pyserial port
+    clf.device = SimpleNamespace(chipset=SimpleNamespace(transport=SimpleNamespace(tty=port)))
+    new = object()
     clf.open = lambda path: setattr(clf, "device", new)
     service = Service(clf, repository=FakeRepository())
     service._read_homekey = lambda: setattr(service, "_run_flag", False)
 
     service.run()
 
-    assert old.closed
+    assert port.closed
     assert clf.device is new
